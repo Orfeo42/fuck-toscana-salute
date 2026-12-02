@@ -1,0 +1,246 @@
+defaultPodOptions:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+
+controllers:
+  fts:
+    type: deployment
+    replicas: 1
+    strategy: Recreate
+    pod:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+    initContainers:
+      secret-key:
+        image:
+          repository: ghcr.io/orfeo42/fuck-toscana-salute
+          tag: "{{ .Chart.AppVersion }}"
+          pullPolicy: IfNotPresent
+        command:
+          - install
+          - -m
+          - "0600"
+          - /secrets/secret-key
+          - /run/fts/secret.key
+        securityContext: &appSecurityContext
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+    containers:
+      app:
+        image:
+          repository: ghcr.io/orfeo42/fuck-toscana-salute
+          tag: "{{ .Chart.AppVersion }}"
+          pullPolicy: IfNotPresent
+        env:
+          FTS_DATABASE_HOST: '{{ include "bjw-s.common.lib.chart.names.fullname" . }}-postgres'
+          FTS_DATABASE_NAME: fts
+          FTS_DATABASE_USER: fts
+          FTS_DATABASE_PASSWORD_FILE: /secrets/db-password
+          FTS_SECRET_KEY_FILE: /run/fts/secret.key
+        securityContext: *appSecurityContext
+        probes:
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /
+                port: 8787
+              periodSeconds: 5
+              failureThreshold: 60
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /
+                port: 8787
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              tcpSocket:
+                port: 8787
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 3Gi
+
+  postgres:
+    type: statefulset
+    replicas: 1
+    pod:
+      securityContext:
+        runAsUser: 70
+        runAsGroup: 70
+        runAsNonRoot: true
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+    containers:
+      app:
+        image:
+          repository: postgres
+          tag: 18.7-alpine
+          pullPolicy: IfNotPresent
+        env:
+          POSTGRES_USER: fts
+          POSTGRES_DB: fts
+          POSTGRES_PASSWORD_FILE: /secrets/db-password
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+        probes:
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              exec:
+                command: [pg_isready, -U, fts, -d, fts]
+              failureThreshold: 30
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              exec:
+                command: [pg_isready, -U, fts, -d, fts]
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              exec:
+                command: [pg_isready, -U, fts, -d, fts]
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            memory: 512Mi
+
+service:
+  fts:
+    controller: fts
+    type: ClusterIP
+    ports:
+      http:
+        port: 8787
+  postgres:
+    controller: postgres
+    type: ClusterIP
+    ports:
+      postgres:
+        port: 5432
+
+ingress:
+  main:
+    enabled: false
+    className: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      traefik.ingress.kubernetes.io/router.tls: "true"
+    hosts:
+      - host: fts.example.invalid
+        paths:
+          - path: /
+            pathType: Prefix
+            service:
+              identifier: fts
+              port: http
+
+persistence:
+  data:
+    type: persistentVolumeClaim
+    accessMode: ReadWriteOnce
+    size: 2Gi
+    storageClass: local-path
+    retain: true
+    advancedMounts:
+      fts:
+        app:
+          - path: /data
+  pgdata:
+    type: persistentVolumeClaim
+    accessMode: ReadWriteOnce
+    size: 2Gi
+    storageClass: local-path
+    retain: true
+    advancedMounts:
+      postgres:
+        app:
+          - path: /var/lib/postgresql
+  shm:
+    type: emptyDir
+    medium: Memory
+    sizeLimit: 1Gi
+    advancedMounts:
+      fts:
+        app:
+          - path: /dev/shm
+  tmp:
+    type: emptyDir
+    advancedMounts:
+      fts:
+        app:
+          - path: /tmp
+  home:
+    type: emptyDir
+    advancedMounts:
+      fts:
+        app:
+          - path: /home/app
+  runfts:
+    type: emptyDir
+    medium: Memory
+    advancedMounts:
+      fts:
+        secret-key:
+          - path: /run/fts
+        app:
+          - path: /run/fts
+  secrets:
+    type: secret
+    name: fuck-toscana-salute-secrets
+    defaultMode: 0440
+    advancedMounts:
+      fts:
+        secret-key:
+          - path: /secrets
+  dbsecret:
+    type: secret
+    name: fuck-toscana-salute-secrets
+    defaultMode: 0440
+    items:
+      - key: db-password
+        path: db-password
+    advancedMounts:
+      fts:
+        app:
+          - path: /secrets
+      postgres:
+        app:
+          - path: /secrets
+  pgrun:
+    type: emptyDir
+    advancedMounts:
+      postgres:
+        app:
+          - path: /var/run/postgresql
+  pgtmp:
+    type: emptyDir
+    advancedMounts:
+      postgres:
+        app:
+          - path: /tmp
