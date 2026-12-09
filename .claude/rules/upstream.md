@@ -26,3 +26,8 @@ paths:
 - CUP sometimes returns transient non-JSON error pages during a load; reruns succeed. Concurrency of 4 per portal is fine.
 - reCAPTCHA re-challenges often in the automated window; a persistent profile helps somewhat. Neither portal sends a CSP header (that is why the bookmarklet works).
 - CUP rules (only relevant if booking is ever built): cancel up to 48 h before, move up to 24 h before.
+
+## Open items
+
+- Lock test: whether the verdict call locks a bookable prescription (three probes showed no FSE status change; assumed non-locking).
+- Captcha-skip test: whether `/prescrizione` works with the saved tessera after a CUP login without the Gestione step. If yes, the Gestione step could be dropped.

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Local-only dashboard over the Regione Toscana health portals (CUP 2.0, FSE, ZeroCode). Design, endpoints, storage and cache TTLs live in [docs/spec.md](docs/spec.md); redacted API shapes in [docs/api-skeleton.json](docs/api-skeleton.json); run and Google setup in [README.md](README.md). This file holds what those do not: decisions, refusals, workflow rules and verified gotchas. Keep the spec corrected when a finding changes it.
+Local-only dashboard over the Regione Toscana health portals (CUP 2.0, FSE, ZeroCode). Design, endpoints, storage and cache TTLs live in [docs/spec.md](docs/spec.md); redacted API shapes in [docs/api-skeleton.json](docs/api-skeleton.json); run and Google setup in [README.md](README.md). This file holds what those do not: hard rules, workflow rules, decisions, refusals and the open items that span areas. Area-specific decisions, gotchas and open items, and the verified upstream facts, live in `.claude/rules/` (see "Rules by area"). Keep the spec corrected when a finding changes it.
 
 The repo name is the owner's choice. Keep it.
 
@@ -36,20 +36,12 @@ The repo name is the owner's choice. Keep it.
 - In-memory speed-up tricks for the ~5 s lookups (superseded by the DB cache). Mobile-app traffic interception, Gmail confirmation parsing, official API access requests: offered, not chosen.
 - A hand-written "Prenotata fuori dal CUP regionale" status: it came from a bug (truncated 500 body, see spec) and was removed.
 
-## Open items (as of 2026-11-11, HEAD 67d2cf1)
+## Open items
 
-- Error verdicts are cached 24 h like successful ones, pinning a transient error all day: cache errors 1 h. The row "Aggiorna" button is the manual retry.
-- **Chromium runs with the sandbox off in the container** (Playwright default), mitigated only by read-only rootfs, no capabilities and 127.0.0.1 binding. Enable it (custom seccomp profile) before any LAN or Pi exposure. The browser profile (portal cookies) is not encrypted.
-- Not tried live: Referti page in a browser and a referto PDF download, Google Calendar/Drive against real Google, silent re-login, ZeroCode with a real session.
-- Lock test: whether the verdict call locks a bookable prescription (three probes showed no FSE status change; assumed non-locking).
-- Captcha-skip test: whether `/prescrizione` works with the saved tessera after a CUP login without the Gestione step. If yes, the Gestione step could be dropped.
-- Link referti to visit rows by date + provider against saved appointments.
-- Prenota / Sposta buttons: copy NRE, open the logged-in CUP page (`#/prenotazione`, `#/gestione-prenotazioni`), refresh on close. Agreed, not built.
-- Cosmetic: some session times shown in UTC instead of local time.
-- Google popup sign-in and Calendar add work end to end with real Google (2026-11-22): `http://127.0.0.1:8800` is accepted as an Authorized JavaScript origin and the code exchange with the page origin as redirect URI works. Testing-mode consent requires the account in Audience → Test users (403 `access_denied` otherwise). Drive import through the Picker still not tried live. Over WireGuard from the phone the origin is a private IP, which Google rejects: normal upload only there.
-- Cosmetic: Drive download errors go through `google.classify` and carry its "add event" prefix.
-- Ricetta and promemoria PDFs are fetched with the document reference in the query string (`/api/documents/prescription?ref=`, `/api/documents/booking?id=`), against the hard rule above; move them to POST bodies with blob URLs like the referti.
-- Document text of uploaded referti (future): add a column to `local_reports`.
+Open items that belong to one area live in that area's rule file under `## Open items`. These span areas.
+
+- **Known violation of the hard rule on identifiers: fix it.** Ricetta and promemoria PDFs are still fetched with the document reference in the query string (`GET /api/documents/prescription?ref=`, `GET /api/documents/booking?id=`; `prescriptionPdfUrl` and `bookingPdfUrl` in `web/src/api/client.ts`). Move them to POST bodies with blob URLs like the referti PDF (`POST /api/reports/pdf`).
+- Not tried live: Referti page in a browser and a referto PDF download, silent re-login, ZeroCode with a real session.
 
 ## Rules by area
 
@@ -58,9 +50,9 @@ Each file under `.claude/rules/` loads by itself when a file matching its paths 
 | Rule file | Loads for | Covers |
 | --- | --- | --- |
 | `.claude/rules/go.md` | `**/*.go`, `go.mod` … | Go module and shutdown gotchas |
-| `.claude/rules/web.md` | `web/**`, `internal/webui/**` … | Frontend tooling, Mantine overlays, pdf.js, UI decisions |
+| `.claude/rules/web.md` | `web/**`, `internal/webui/**` … | Frontend tooling, overlays, pdf.js, UI decisions, open items |
 | `.claude/rules/deploy.md` | `deploy/**`, `.github/**`, `Dockerfile` … | Chart contract with the cluster repo, deployment and CI |
-| `.claude/rules/google.md` | `internal/google/**`, `internal/httpapi/google*.go`, `web/src/google/**` … | Google Calendar and Drive decisions |
-| `.claude/rules/views-data.md` | `internal/cache/**`, `internal/store/**`, `internal/localrecords/**` … | Cache, local records, backend view model |
-| `.claude/rules/login-session.md` | `internal/login/**`, `internal/loginflow/**`, `internal/session/**` … | Remote-browser login and session storage |
-| `.claude/rules/upstream.md` | `internal/cup/**`, `internal/fse/**`, `internal/keycloak/**` … | Verified upstream portal facts |
+| `.claude/rules/google.md` | `internal/google/**`, `internal/httpapi/google*.go`, `web/src/google/**` … | Google Calendar and Drive decisions, verified facts, open items |
+| `.claude/rules/views-data.md` | `internal/cache/**`, `internal/store/**`, `internal/localrecords/**` … | Cache, local records, backend view model, open items |
+| `.claude/rules/login-session.md` | `internal/login/**`, `internal/loginflow/**`, `internal/session/**` … | Remote-browser login and session storage, open items |
+| `.claude/rules/upstream.md` | `internal/cup/**`, `internal/fse/**`, `internal/keycloak/**` … | Verified upstream portal facts, open items |
