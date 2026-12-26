@@ -13,6 +13,25 @@ interface Props {
   onChanged: () => void;
 }
 
+interface LocalReportDraft {
+  title: string;
+  date: string;
+  provider: string;
+}
+
+function isLocalReportDraft(value: unknown): value is LocalReportDraft {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "title" in value &&
+    typeof value.title === "string" &&
+    "date" in value &&
+    typeof value.date === "string" &&
+    "provider" in value &&
+    typeof value.provider === "string"
+  );
+}
+
 const saveFailed = "Salvataggio non riuscito";
 const deleteFailed = "Eliminazione non riuscita";
 const titleRequired = "Il titolo è obbligatorio";
@@ -22,7 +41,10 @@ export function LocalReportEditor({ row, onChanged }: Props): JSX.Element {
   const savedTitle = row.customTitle ?? "";
   const savedDate = row.editDate ?? "";
   const savedProvider = row.provider;
-  const [restored] = useState(() => takeDraft("local-report", recordId));
+  const [restored] = useState(() => {
+    const draft = takeDraft("local-report", recordId);
+    return isLocalReportDraft(draft) ? draft : undefined;
+  });
   const [title, setTitle] = useState(restored?.title ?? savedTitle);
   const [date, setDate] = useState(restored?.date ?? savedDate);
   const [provider, setProvider] = useState(restored?.provider ?? savedProvider);
@@ -35,7 +57,7 @@ export function LocalReportEditor({ row, onChanged }: Props): JSX.Element {
       registerDraft("local-report", recordId, () =>
         title === savedTitle && date === savedDate && provider === savedProvider
           ? undefined
-          : { title, date, provider, driveFile: null },
+          : { title, date, provider },
       ),
     [recordId, title, date, provider, savedTitle, savedDate, savedProvider],
   );

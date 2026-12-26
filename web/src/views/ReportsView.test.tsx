@@ -520,6 +520,7 @@ describe("ReportsView", () => {
 describe("ReportsView after a new login", () => {
   beforeEach(() => {
     window.sessionStorage.clear();
+    window.location.hash = "#/referti";
     mocks.post.mockReset();
     mockQuery(body());
   });
@@ -529,10 +530,7 @@ describe("ReportsView after a new login", () => {
       key,
       JSON.stringify({
         hash: "#/referti",
-        title: "Eco",
-        date: "",
-        provider: "",
-        driveFile: null,
+        draft: { title: "Eco" },
       }),
     );
   }
@@ -562,5 +560,41 @@ describe("ReportsView after a new login", () => {
         }),
       );
     });
+  });
+});
+
+describe("ReportsView discarded drafts", () => {
+  const key = "fts-draft:/|local-report|L1";
+
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    window.location.hash = "#/referti";
+    mocks.post.mockReset();
+    mockQuery(body());
+  });
+
+  it("drops the draft when the reopened drawer is closed", async () => {
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({ hash: "#/referti", draft: { title: "Eco" } }),
+    );
+    render(<ReportsView />);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Chiudi" }),
+    );
+
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+  });
+
+  it("does not reopen an edit made on another view", () => {
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({ hash: "", draft: { title: "Eco" } }),
+    );
+
+    render(<ReportsView />);
+
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

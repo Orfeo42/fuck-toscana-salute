@@ -15,7 +15,7 @@ import { ImageViewerModal } from "../../components/ImageViewerModal";
 import { PdfViewerModal } from "../../components/PdfViewerModal";
 import { blobToDataUrl } from "../../lib/blob";
 import { formatDate, formatDateTime } from "../../lib/format";
-import { savedDrafts } from "../../lib/proxySession";
+import { discardDraft, savedDrafts } from "../../lib/proxySession";
 import { useRowQuery } from "../../lib/useRowQuery";
 import { LocalReportEditor } from "./LocalReportEditor";
 import { VisitLinks } from "./VisitLinks";
@@ -65,6 +65,12 @@ export function ReportDetailModal({
   );
   const rowQuery = useRowQuery("/api/reports/row", { ref: reportRef });
   const row = rowQuery.data?.row;
+
+  useEffect(() => {
+    if (rowQuery.notFound) {
+      discardDraft("local-report", abstractId);
+    }
+  }, [rowQuery.notFound, abstractId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -230,6 +236,7 @@ export function ReportDetailModal({
     <>
       <DetailDrawer
         initialTab={initialTab}
+        hasEditForm={kind === "local"}
         title={row?.title ?? "Referto"}
         badge={
           local ? (

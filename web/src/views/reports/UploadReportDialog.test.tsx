@@ -483,6 +483,7 @@ describe("UploadReportDialog drafts", () => {
     date: "2026-10-03",
     provider: "Clinica Prova",
     driveFile: { id: "drive1", name: "eco.pdf" },
+    fileName: null,
   };
 
   beforeEach(() => {
@@ -497,7 +498,7 @@ describe("UploadReportDialog drafts", () => {
   it("shows the saved values and Drive file without submitting", () => {
     window.sessionStorage.setItem(
       "fts-draft:/|upload-report|0123A",
-      JSON.stringify({ hash: "", ...saved }),
+      JSON.stringify({ hash: "", draft: saved }),
     );
 
     renderDialog({ nre: "0123A", defaults: true });
@@ -531,6 +532,38 @@ describe("UploadReportDialog drafts", () => {
       date: "2026-10-01",
       provider: "Ospedale Esempio",
       driveFile: null,
+      fileName: "eco.pdf",
     });
+  });
+});
+
+describe("UploadReportDialog chosen local file", () => {
+  beforeEach(() => {
+    mocks.post.mockReset();
+    window.sessionStorage.clear();
+  });
+
+  it("asks for the file again when only a file was chosen", async () => {
+    window.sessionStorage.setItem(
+      "fts-draft:/|upload-report|",
+      JSON.stringify({
+        hash: "",
+        draft: {
+          title: "",
+          date: "",
+          provider: "",
+          driveFile: null,
+          fileName: "eco.pdf",
+        },
+      }),
+    );
+    renderDialog();
+
+    expect(screen.getByText('Scegli di nuovo il file "eco.pdf"')).toBeVisible();
+    expect(screen.getByRole("button", { name: "Carica" })).toBeDisabled();
+
+    await chooseFile(pdf());
+
+    expect(screen.queryByText(/Scegli di nuovo il file/)).toBeNull();
   });
 });

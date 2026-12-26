@@ -6,12 +6,7 @@ const probe = vi.fn();
 const reload = vi.fn();
 let session: typeof ProxySession;
 
-const draft = {
-  title: "Eco",
-  date: "2026-10-05",
-  provider: "Studio Prova",
-  driveFile: null,
-};
+const draft = { title: "Eco" };
 
 async function isPending(promise: Promise<void>): Promise<boolean> {
   const marker = Symbol("pending");
@@ -122,7 +117,7 @@ describe("proxySession", () => {
     const add = vi.spyOn(window, "addEventListener");
     session.registerDraft("local-report", "L1", () => draft);
 
-    await isPending(session.holdIfSessionEnded());
+    await session.holdIfSessionEnded();
 
     expect(reload).toHaveBeenCalledTimes(1);
     expect(add).toHaveBeenCalledWith("beforeunload", expect.any(Function), {
@@ -142,8 +137,9 @@ describe("proxySession", () => {
     "not json",
     "null",
     '{"title":"x"}',
-    '{"hash":"","title":1,"date":"","provider":"","driveFile":null}',
-    '{"hash":"","title":"","date":"","provider":"","driveFile":{"id":1}}',
+    '{"hash":1,"draft":{}}',
+    '{"hash":"","draft":"x"}',
+    '{"hash":"","draft":null}',
   ])("drops the malformed entry %s", (raw) => {
     const key = "fts-draft:/|local-report|L1";
     window.sessionStorage.setItem(key, raw);
@@ -174,4 +170,65 @@ describe("proxySession", () => {
 
     expect(replaceState).not.toHaveBeenCalled();
   });
+
+  it("lists a draft only on the view where it was made", () => {
+    window.sessionStorage.setItem(
+      "fts-draft:/|local-report|L1",
+      JSON.stringify({ hash: "", draft }),
+    );
+
+    expect(session.savedDrafts("local-report")).toEqual([]);
+    window.location.hash = "#/visite";
+    expect(session.savedDrafts("local-report")).toHaveLength(1);
+  });
+
+  it("discards a draft", () => {
+    window.sessionStorage.setItem(
+      "fts-draft:/|local-report|L1",
+      JSON.stringify({ hash: "#/referti", draft }),
+    );
+
+    session.discardDraft("local-report", "L1");
+
+    expect(window.sessionStorage).toHaveLength(0);
+  });
+
+  it("releases the held calls and probes again when saving failed", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    session.registerDraft("local-report", "L1", () => draft);
+
+    await session.holdIfSessionEnded();
+    probe.mockResolvedValue({ status: 202 });
+    await session.holdIfSessionEnded();
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(probe).toHaveBeenCalledTimes(2);
+    window.dispatchEvent(new Event("beforeunload"));
+  });
+
+  it.each([
+    [401, 1],
+    [202, 0],
+  ])(
+    "probes only once the tab is visible, probe %i",
+    async (status, reloads) => {
+      probe.mockResolvedValue({ status });
+      const visibility = vi
+        .spyOn(document, "visibilityState", "get")
+        .mockReturnValue("hidden");
+
+      const held = session.holdIfSessionEnded();
+
+      expect(await isPending(held)).toBe(true);
+      expect(probe).not.toHaveBeenCalled();
+      visibility.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+
+      expect(await isPending(held)).toBe(reloads === 1);
+      expect(probe).toHaveBeenCalledTimes(1);
+      expect(reload).toHaveBeenCalledTimes(reloads);
+    },
+  );
 });

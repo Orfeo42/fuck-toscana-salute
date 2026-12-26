@@ -593,10 +593,7 @@ describe("VisitDetailModal after a new login", () => {
       `fts-draft:/|upload-report|${nre1}`,
       JSON.stringify({
         hash: "",
-        title: "Eco",
-        date: "",
-        provider: "",
-        driveFile: null,
+        draft: { title: "Eco" },
       }),
     );
 
@@ -606,5 +603,28 @@ describe("VisitDetailModal after a new login", () => {
     expect(
       screen.getByRole("tab", { name: /Referti/, selected: true }),
     ).toBeVisible();
+  });
+});
+
+describe("VisitDetailModal unavailable draft", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    mocks.post.mockReset();
+    mocks.post.mockResolvedValue({
+      data: undefined,
+      response: { status: 404 },
+    });
+  });
+
+  it("discards the upload draft of a visit that no longer exists", async () => {
+    window.sessionStorage.setItem(
+      `fts-draft:/|upload-report|${nre1}`,
+      JSON.stringify({ hash: "", draft: { title: "Eco" } }),
+    );
+
+    renderModal();
+
+    await screen.findByText("Visita non trovata.");
+    expect(window.sessionStorage).toHaveLength(0);
   });
 });

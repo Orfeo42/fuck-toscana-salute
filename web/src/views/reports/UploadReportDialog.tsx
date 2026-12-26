@@ -26,6 +26,41 @@ export interface UploadReportDialogProps {
 
 type Metadata = Pick<ImportDriveRequest, "title" | "date" | "provider" | "nre">;
 
+interface UploadDraft {
+  title: string;
+  date: string;
+  provider: string;
+  driveFile: { id: string; name: string } | null;
+  fileName: string | null;
+}
+
+function isUploadDraft(value: unknown): value is UploadDraft {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("title" in value) ||
+    typeof value.title !== "string" ||
+    !("date" in value) ||
+    typeof value.date !== "string" ||
+    !("provider" in value) ||
+    typeof value.provider !== "string" ||
+    !("fileName" in value) ||
+    (value.fileName !== null && typeof value.fileName !== "string") ||
+    !("driveFile" in value)
+  ) {
+    return false;
+  }
+  const { driveFile } = value;
+  return (
+    driveFile === null ||
+    (typeof driveFile === "object" &&
+      "id" in driveFile &&
+      typeof driveFile.id === "string" &&
+      "name" in driveFile &&
+      typeof driveFile.name === "string")
+  );
+}
+
 const accept = "application/pdf,image/jpeg,image/png";
 const maxBytes = 20 * 1024 * 1024;
 const tooLargeMessage = "Il file supera i 20 MB";
@@ -70,7 +105,11 @@ function FormBody({
   const initialTitle = defaultTitle ?? "";
   const initialDate = defaultDate ?? "";
   const initialProvider = defaultProvider ?? "";
-  const [restored] = useState(() => takeDraft("upload-report", recordId));
+  const [restored] = useState(() => {
+    const draft = takeDraft("upload-report", recordId);
+    return isUploadDraft(draft) ? draft : undefined;
+  });
+  const [missingFile, setMissingFile] = useState(restored?.fileName ?? null);
   const [driveFile, setDriveFile] = useState(restored?.driveFile ?? null);
   const [title, setTitle] = useState(restored?.title ?? initialTitle);
   const [date, setDate] = useState(restored?.date ?? initialDate);
@@ -88,19 +127,23 @@ function FormBody({
     ...(nre === undefined ? {} : { nre }),
   };
 
+  const fileName = file?.name ?? missingFile;
+
   useEffect(
     () =>
       registerDraft("upload-report", recordId, () =>
         driveFile === null &&
+        fileName === null &&
         title === initialTitle &&
         date === initialDate &&
         provider === initialProvider
           ? undefined
-          : { title, date, provider, driveFile },
+          : { title, date, provider, driveFile, fileName },
       ),
     [
       recordId,
       driveFile,
+      fileName,
       title,
       date,
       provider,
@@ -117,6 +160,7 @@ function FormBody({
 
   const pickFile = (selected: File | null): void => {
     setFile(selected);
+    setMissingFile(null);
     if (selected !== null) {
       setDriveFile(null);
     }
@@ -179,6 +223,7 @@ function FormBody({
       }
       setDriveFile(picked);
       setFile(null);
+      setMissingFile(null);
     } catch {
       setError(pickerFailedMessage);
     } finally {
@@ -238,6 +283,11 @@ function FormBody({
             />
           ) : null}
         </Group>
+        {missingFile === null ? null : (
+          <Text size="sm" c="orange">
+            {`Scegli di nuovo il file "${missingFile}"`}
+          </Text>
+        )}
         {driveFile === null ? null : (
           <Group gap="xs" wrap="nowrap">
             <HardDrive size={16} />

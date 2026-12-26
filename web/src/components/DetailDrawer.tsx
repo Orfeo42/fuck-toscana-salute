@@ -18,6 +18,7 @@ interface Props {
   tabs: readonly DetailTab[];
   footer?: ReactNode;
   initialTab?: string | undefined;
+  hasEditForm?: boolean;
   onClose: () => void;
 }
 
@@ -31,6 +32,7 @@ export function DetailDrawer({
   tabs,
   footer,
   initialTab,
+  hasEditForm = false,
   onClose,
 }: Props): JSX.Element {
   const phone = useMediaQuery("(max-width: 48em)");
@@ -40,6 +42,11 @@ export function DetailDrawer({
   const shown = tabs.some((tab) => tab.value === active)
     ? active
     : (tabs[0]?.value ?? null);
+  const [visited, setVisited] = useState<readonly string[]>([]);
+
+  if (shown !== null && !visited.includes(shown)) {
+    setVisited([...visited, shown]);
+  }
 
   return (
     <Drawer.Root
@@ -50,7 +57,11 @@ export function DetailDrawer({
     >
       <Drawer.Overlay />
       <Drawer.Content>
-        <Tabs value={shown} onChange={setActive} keepMountedMode="display-none">
+        <Tabs
+          value={shown}
+          onChange={setActive}
+          keepMountedMode={hasEditForm ? "display-none" : "activity"}
+        >
           <Drawer.Header
             style={{
               flexDirection: "column",
@@ -94,7 +105,9 @@ export function DetailDrawer({
           <Drawer.Body pt="md">
             {tabs.map((tab) => (
               <Tabs.Panel key={tab.value} value={tab.value}>
-                <Stack gap="lg">{tab.content}</Stack>
+                {!hasEditForm || visited.includes(tab.value) ? (
+                  <Stack gap="lg">{tab.content}</Stack>
+                ) : null}
               </Tabs.Panel>
             ))}
             {footer === undefined ? null : (

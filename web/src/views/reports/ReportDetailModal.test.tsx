@@ -287,11 +287,12 @@ describe("ReportDetailModal drafts", () => {
     window.sessionStorage.setItem(
       "fts-draft:/|local-report|L1",
       JSON.stringify({
-        hash: "#/referti",
-        title: "Titolo salvato",
-        date: "2026-10-09",
-        provider: "Studio Prova",
-        driveFile: null,
+        hash: "",
+        draft: {
+          title: "Titolo salvato",
+          date: "2026-10-09",
+          provider: "Studio Prova",
+        },
       }),
     );
     mockApi({ row: local });
@@ -325,6 +326,28 @@ describe("ReportDetailModal drafts", () => {
     await waitFor(() => {
       expect(reload).toHaveBeenCalled();
     });
-    expect(takeDraft("local-report", "L1")?.title).toBe("Ecografia addome bis");
+    expect(takeDraft("local-report", "L1")).toMatchObject({
+      title: "Ecografia addome bis",
+    });
+  });
+});
+
+describe("ReportDetailModal unavailable draft", () => {
+  beforeEach(() => {
+    mocks.post.mockReset();
+    window.sessionStorage.clear();
+  });
+
+  it("discards the draft of a referto that no longer exists", async () => {
+    window.sessionStorage.setItem(
+      "fts-draft:/|local-report|L1",
+      JSON.stringify({ hash: "", draft: { title: "Eco" } }),
+    );
+    mockApi({ row: undefined, rowStatus: 404 });
+
+    renderModal(localRef);
+
+    await screen.findByText("Referto non trovato.");
+    expect(window.sessionStorage).toHaveLength(0);
   });
 });

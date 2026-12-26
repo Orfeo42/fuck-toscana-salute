@@ -67,3 +67,25 @@ describe("DetailDrawer", () => {
     expect(onClose).toHaveBeenCalled();
   });
 });
+
+describe("DetailDrawer with an edit form", () => {
+  it("renders a tab only once it has been shown", async () => {
+    render(
+      <DetailDrawer
+        title="Referto"
+        hasEditForm
+        tabs={[
+          { value: "uno", label: "Uno", content: <p>primo</p> },
+          { value: "due", label: "Due", content: <p>secondo</p> },
+        ]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText("secondo")).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "Due" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Uno" }));
+
+    expect(screen.getByText("secondo")).toBeInTheDocument();
+  });
+});

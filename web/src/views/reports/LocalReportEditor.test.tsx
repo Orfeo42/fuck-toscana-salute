@@ -150,10 +150,11 @@ describe("LocalReportEditor drafts", () => {
       key,
       JSON.stringify({
         hash: "#/referti",
-        title: "Titolo nuovo",
-        date: "2026-10-09",
-        provider: "Altro Studio",
-        driveFile: null,
+        draft: {
+          title: "Titolo nuovo",
+          date: "2026-10-09",
+          provider: "Altro Studio",
+        },
       }),
     );
 
@@ -189,7 +190,6 @@ describe("LocalReportEditor drafts", () => {
       title: "Eco addome personale bis",
       date: "2026-10-05",
       provider: "Studio Prova",
-      driveFile: null,
     });
   });
 });

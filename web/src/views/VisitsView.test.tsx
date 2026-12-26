@@ -824,10 +824,7 @@ describe("VisitsView after a new login", () => {
       key,
       JSON.stringify({
         hash: "",
-        title: "Eco",
-        date: "",
-        provider: "",
-        driveFile: null,
+        draft: { title: "Eco" },
       }),
     );
   }

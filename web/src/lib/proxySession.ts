@@ -1,22 +1,17 @@
-export type DraftEditor = "local-report" | "upload-report";
+import { parseRoute } from "./route";
 
-export interface ReportDraft {
-  title: string;
-  date: string;
-  provider: string;
-  driveFile: { id: string; name: string } | null;
-}
+export type DraftEditor = "local-report" | "upload-report" | "google-settings";
 
 export interface SavedDraft {
   recordId: string;
   hash: string;
 }
 
-type DraftSource = () => ReportDraft | undefined;
+type DraftSource = () => object | undefined;
 
 interface Entry {
   hash: string;
-  draft: ReportDraft;
+  draft: object;
 }
 
 export const unauthorizedStatus = 401;
@@ -58,39 +53,15 @@ function parseEntry(raw: string): Entry | undefined {
     typeof value !== "object" ||
     value === null ||
     !("hash" in value) ||
-    !("title" in value) ||
-    !("date" in value) ||
-    !("provider" in value) ||
-    !("driveFile" in value)
+    !("draft" in value)
   ) {
     return undefined;
   }
-  const { hash, title, date, provider, driveFile } = value;
-  if (
-    typeof hash !== "string" ||
-    typeof title !== "string" ||
-    typeof date !== "string" ||
-    typeof provider !== "string"
-  ) {
+  const { hash, draft } = value;
+  if (typeof hash !== "string" || typeof draft !== "object" || draft === null) {
     return undefined;
   }
-  if (driveFile === null) {
-    return { hash, draft: { title, date, provider, driveFile } };
-  }
-  if (
-    typeof driveFile !== "object" ||
-    !("id" in driveFile) ||
-    !("name" in driveFile) ||
-    typeof driveFile.id !== "string" ||
-    typeof driveFile.name !== "string"
-  ) {
-    return undefined;
-  }
-  const { id, name } = driveFile;
-  return {
-    hash,
-    draft: { title, date, provider, driveFile: { id, name } },
-  };
+  return { hash, draft };
 }
 
 function readEntry(key: string): Entry | undefined {
@@ -119,27 +90,29 @@ function storedKeys(): string[] {
 
 export function savedDrafts(editor: DraftEditor): SavedDraft[] {
   const prefix = editorPrefix(editor);
+  const { tab } = parseRoute(window.location.hash);
   return storedKeys()
     .filter((key) => key.startsWith(prefix))
     .flatMap((key) => {
       const entry = readEntry(key);
-      return entry === undefined
+      return entry === undefined || parseRoute(entry.hash).tab !== tab
         ? []
         : [{ recordId: key.slice(prefix.length), hash: entry.hash }];
     });
 }
 
-export function takeDraft(
-  editor: DraftEditor,
-  recordId: string,
-): ReportDraft | undefined {
-  const key = `${editorPrefix(editor)}${recordId}`;
-  const entry = readEntry(key);
-  if (entry === undefined) {
-    return undefined;
+export function discardDraft(editor: DraftEditor, recordId: string): void {
+  try {
+    window.sessionStorage.removeItem(`${editorPrefix(editor)}${recordId}`);
+  } catch {
+    return;
   }
-  window.sessionStorage.removeItem(key);
-  return entry.draft;
+}
+
+export function takeDraft(editor: DraftEditor, recordId: string): unknown {
+  const entry = readEntry(`${editorPrefix(editor)}${recordId}`);
+  discardDraft(editor, recordId);
+  return entry?.draft;
 }
 
 export function restoreRoute(): void {
@@ -177,6 +150,11 @@ function warnBeforeLeaving(event: BeforeUnloadEvent): void {
 }
 
 async function endSession(): Promise<boolean> {
+  while (document.visibilityState === "hidden") {
+    await new Promise((resolve) => {
+      document.addEventListener("visibilitychange", resolve, { once: true });
+    });
+  }
   try {
     const probe = await fetch(probePath, { cache: "no-store" });
     if (probe.status !== unauthorizedStatus) {
@@ -192,7 +170,7 @@ async function endSession(): Promise<boolean> {
   for (const [key, source] of sources) {
     const draft = source();
     if (draft !== undefined) {
-      const entry = { hash: window.location.hash, ...draft };
+      const entry = { hash: window.location.hash, draft };
       saved = store(key, JSON.stringify(entry)) && saved;
     }
   }
@@ -204,7 +182,7 @@ async function endSession(): Promise<boolean> {
     window.addEventListener("beforeunload", warnBeforeLeaving, { once: true });
   }
   window.location.reload();
-  return true;
+  return saved;
 }
 
 export async function holdIfSessionEnded(): Promise<void> {

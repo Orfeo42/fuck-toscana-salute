@@ -25,7 +25,7 @@ import { tableScrollProps } from "../components/tableScroll";
 import { startRefresh, type StartRefreshScope } from "../data/refresh";
 import { formatDate } from "../lib/format";
 import { clearRequestedVisit, useRequestedVisit } from "../lib/openVisit";
-import { savedDrafts } from "../lib/proxySession";
+import { discardDraft, savedDrafts } from "../lib/proxySession";
 import { focusId, useFocusTarget } from "../lib/useFocusTarget";
 import { useSort } from "../lib/useSort";
 import { useViewQuery } from "../lib/useViewQuery";
@@ -425,6 +425,7 @@ export function VisitsView(): JSX.Element {
           nre={detailNre}
           onChanged={reload}
           onClose={() => {
+            discardDraft("upload-report", detailNre);
             setDetailNre(undefined);
           }}
         />
@@ -433,6 +434,7 @@ export function VisitsView(): JSX.Element {
         <ReportDetailModal
           reportRef={openReport}
           onClose={() => {
+            discardDraft("local-report", openReport.abstractId);
             setOpenReport(undefined);
           }}
           onChanged={reload}

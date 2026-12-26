@@ -18,7 +18,7 @@ import type { JSX, KeyboardEvent } from "react";
 import type { ReportRowBody, ReportsQueryRequest } from "../api/client";
 import { startRefresh } from "../data/refresh";
 import { formatDate } from "../lib/format";
-import { savedDrafts } from "../lib/proxySession";
+import { discardDraft, savedDrafts } from "../lib/proxySession";
 import { useSort } from "../lib/useSort";
 import { useViewQuery } from "../lib/useViewQuery";
 import { StatusKeyFilter } from "../components/StatusKeyFilter";
@@ -311,6 +311,7 @@ export function ReportsView(): JSX.Element {
           key={opened.id}
           reportRef={opened.ref}
           onClose={() => {
+            discardDraft("local-report", opened.ref.abstractId);
             setOpened(undefined);
           }}
           onChanged={reports.reload}

@@ -14,6 +14,7 @@ import {
   loadGoogleIdentity,
   type CodeRequester,
 } from "../lib/googleSignIn";
+import { discardDraft, savedDrafts } from "../lib/proxySession";
 import { GoogleSettingsModal } from "./GoogleSettingsModal";
 import { GoogleContext, type GoogleValue } from "./useGoogle";
 
@@ -40,7 +41,9 @@ function codeFailureMessage(
 export function GoogleProvider({ children }: Props): JSX.Element {
   const [status, setStatus] = useState<GoogleStatusBody | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(
+    () => savedDrafts("google-settings").length > 0,
+  );
   const requesterRef = useRef<CodeRequester | undefined>(undefined);
 
   const load = useCallback(async (): Promise<GoogleStatusBody | undefined> => {
@@ -113,6 +116,7 @@ export function GoogleProvider({ children }: Props): JSX.Element {
   }, []);
 
   const closeSettings = useCallback((): void => {
+    discardDraft("google-settings", "");
     setSettingsOpen(false);
   }, []);
 

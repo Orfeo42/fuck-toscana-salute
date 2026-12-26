@@ -1,7 +1,7 @@
 import { Loader, Paper, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { MapPinned, Navigation, RefreshCw } from "lucide-react";
-import { useState, type JSX } from "react";
+import { useEffect, useState, type JSX } from "react";
 
 import { CopyButton } from "../../components/CopyButton";
 import { DetailDrawer, type DetailTab } from "../../components/DetailDrawer";
@@ -15,7 +15,7 @@ import {
   formatLongDateTime,
   formatShortDateTime,
 } from "../../lib/format";
-import { savedDrafts } from "../../lib/proxySession";
+import { discardDraft, savedDrafts } from "../../lib/proxySession";
 import { useRowQuery } from "../../lib/useRowQuery";
 import { BookAction } from "./BookAction";
 import { CalendarAction } from "./CalendarAction";
@@ -41,6 +41,12 @@ export function VisitDetailModal({
       ? "referti"
       : undefined,
   );
+
+  useEffect(() => {
+    if (query.notFound) {
+      discardDraft("upload-report", nre);
+    }
+  }, [query.notFound, nre]);
 
   if (data === undefined) {
     const message = query.notFound
