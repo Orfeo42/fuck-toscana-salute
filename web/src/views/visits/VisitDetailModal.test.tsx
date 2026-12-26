@@ -573,3 +573,58 @@ describe("VisitDetailModal", () => {
     expect(screen.queryByText(/Aggiornamenti —/)).not.toBeInTheDocument();
   });
 });
+
+describe("VisitDetailModal after a new login", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    mocks.post.mockReset();
+    mocks.upload.mockReset();
+    mocks.post.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === "/api/visits/row"
+          ? { data: rowResponse(visitRow()), response: { status: 200 } }
+          : { data: { options: [] }, response: { status: 200 } },
+      ),
+    );
+  });
+
+  it("opens the Referti tab with the upload dialog", async () => {
+    window.sessionStorage.setItem(
+      `fts-draft:/|upload-report|${nre1}`,
+      JSON.stringify({
+        hash: "",
+        draft: { title: "Eco" },
+      }),
+    );
+
+    renderModal();
+
+    expect(await screen.findByText("upload aperto")).toBeVisible();
+    expect(
+      screen.getByRole("tab", { name: /Referti/, selected: true }),
+    ).toBeVisible();
+  });
+});
+
+describe("VisitDetailModal unavailable draft", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    mocks.post.mockReset();
+    mocks.post.mockResolvedValue({
+      data: undefined,
+      response: { status: 404 },
+    });
+  });
+
+  it("discards the upload draft of a visit that no longer exists", async () => {
+    window.sessionStorage.setItem(
+      `fts-draft:/|upload-report|${nre1}`,
+      JSON.stringify({ hash: "", draft: { title: "Eco" } }),
+    );
+
+    renderModal();
+
+    await screen.findByText("Visita non trovata.");
+    expect(window.sessionStorage).toHaveLength(0);
+  });
+});

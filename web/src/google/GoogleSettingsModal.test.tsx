@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GoogleSettingsBody } from "../api/client";
+import { holdIfSessionEnded, takeDraft } from "../lib/proxySession";
 import { render } from "../test/render";
 import { GoogleSettingsModal } from "./GoogleSettingsModal";
 import type { GoogleStatusBody } from "../api/client";
@@ -398,5 +399,93 @@ describe("GoogleSettingsModal", () => {
     expect(
       await screen.findByText("Impostazioni Google salvate"),
     ).toBeVisible();
+  });
+});
+
+describe("GoogleSettingsModal drafts", () => {
+  const key = "fts-draft:/|google-settings|";
+
+  beforeEach(() => {
+    mocks.get.mockReset();
+    window.sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("restores the fields and asks for the secrets again", async () => {
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        hash: "",
+        draft: {
+          clientId: "999-x.apps.googleusercontent.com",
+          calendarId: "altro",
+          guests: ["nuovo@example.com"],
+          driveFolder: "cartella",
+          secretTyped: true,
+          apiKeyTyped: true,
+        },
+      }),
+    );
+    mocks.get.mockResolvedValue({ data: savedSettings });
+    renderModal();
+
+    expect(await screen.findByLabelText("Client ID")).toHaveValue(
+      "999-x.apps.googleusercontent.com",
+    );
+    expect(screen.getByLabelText("Cartella Drive")).toHaveValue("cartella");
+    expect(screen.getByText("nuovo@example.com")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Inserisci di nuovo il client secret: non viene salvato.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Inserisci di nuovo la API key: non viene salvata."),
+    ).toBeVisible();
+    expect(window.sessionStorage).toHaveLength(0);
+  });
+
+  it("never stores the secret or the API key", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 401 }));
+    vi.stubGlobal("location", { pathname: "/", search: "", hash: "", reload });
+    mocks.get.mockResolvedValue({ data: savedSettings });
+    renderModal();
+    await userEvent.type(
+      await screen.findByLabelText("Client secret"),
+      "segreto-finto",
+    );
+    await userEvent.click(screen.getByRole("tab", { name: "Drive" }));
+    await userEvent.type(
+      screen.getByLabelText("API key (Picker)"),
+      "-chiave-finta",
+    );
+
+    void holdIfSessionEnded();
+
+    await waitFor(() => {
+      expect(reload).toHaveBeenCalled();
+    });
+    const stored = window.sessionStorage.getItem(key) ?? "";
+    expect(stored).not.toContain("segreto-finto");
+    expect(stored).not.toContain("chiave-finta");
+    expect(stored).not.toContain("key-1");
+    expect(takeDraft("google-settings", "")).toMatchObject({
+      secretTyped: true,
+      apiKeyTyped: true,
+    });
+  });
+
+  it("keeps the draft when the settings cannot be read", async () => {
+    window.sessionStorage.setItem(key, JSON.stringify({ hash: "", draft: {} }));
+    mocks.get.mockRejectedValue(new Error("network"));
+    renderModal();
+
+    await screen.findByRole("alert");
+
+    expect(window.sessionStorage).toHaveLength(1);
   });
 });

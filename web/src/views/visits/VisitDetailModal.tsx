@@ -1,7 +1,7 @@
 import { Loader, Paper, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { MapPinned, Navigation, RefreshCw } from "lucide-react";
-import type { JSX } from "react";
+import { useEffect, useState, type JSX } from "react";
 
 import { CopyButton } from "../../components/CopyButton";
 import { DetailDrawer, type DetailTab } from "../../components/DetailDrawer";
@@ -15,6 +15,7 @@ import {
   formatLongDateTime,
   formatShortDateTime,
 } from "../../lib/format";
+import { discardDraft, savedDrafts } from "../../lib/proxySession";
 import { useRowQuery } from "../../lib/useRowQuery";
 import { BookAction } from "./BookAction";
 import { CalendarAction } from "./CalendarAction";
@@ -35,6 +36,17 @@ export function VisitDetailModal({
 }: Props): JSX.Element {
   const query = useRowQuery("/api/visits/row", { nre });
   const { data, reload } = query;
+  const [initialTab] = useState(() =>
+    savedDrafts("upload-report").some((saved) => saved.recordId === nre)
+      ? "referti"
+      : undefined,
+  );
+
+  useEffect(() => {
+    if (query.notFound) {
+      discardDraft("upload-report", nre);
+    }
+  }, [query.notFound, nre]);
 
   if (data === undefined) {
     const message = query.notFound
@@ -44,6 +56,7 @@ export function VisitDetailModal({
         : "Impossibile caricare la visita.";
     return (
       <DetailDrawer
+        initialTab={initialTab}
         title="Visita"
         tabs={[
           {
@@ -217,6 +230,7 @@ export function VisitDetailModal({
 
   return (
     <DetailDrawer
+      initialTab={initialTab}
       title={row.title}
       badge={
         <StatusBadge tone={status.tone} manual={status.manual}>

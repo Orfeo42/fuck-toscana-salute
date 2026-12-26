@@ -1,8 +1,10 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ReportRowBody } from "../../api/client";
+import { holdIfSessionEnded, takeDraft } from "../../lib/proxySession";
 import { render } from "../../test/render";
 import { LocalReportEditor } from "./LocalReportEditor";
 
@@ -129,5 +131,65 @@ describe("LocalReportEditor", () => {
 
     expect(await screen.findByText("Eliminazione non riuscita")).toBeVisible();
     expect(onChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe("LocalReportEditor drafts", () => {
+  const key = "fts-draft:/|local-report|L1";
+
+  beforeEach(() => {
+    window.sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the saved values once, also in strict mode", () => {
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        hash: "#/referti",
+        draft: {
+          title: "Titolo nuovo",
+          date: "2026-10-09",
+          provider: "Altro Studio",
+        },
+      }),
+    );
+
+    render(
+      <StrictMode>
+        <LocalReportEditor row={row} onChanged={vi.fn()} />
+      </StrictMode>,
+    );
+
+    expect(screen.getByLabelText("Titolo")).toHaveValue("Titolo nuovo");
+    expect(screen.getByLabelText("Data")).toHaveValue("2026-10-09");
+    expect(screen.getByRole("combobox", { name: "Struttura" })).toHaveValue(
+      "Altro Studio",
+    );
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+    expect(mocks.put).not.toHaveBeenCalled();
+  });
+
+  it("saves only edited values at session end", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 401 }));
+    vi.stubGlobal("location", { pathname: "/", search: "", hash: "", reload });
+    renderEditor();
+    await userEvent.type(screen.getByLabelText("Titolo"), " bis");
+    expect(window.sessionStorage).toHaveLength(0);
+
+    void holdIfSessionEnded();
+
+    await waitFor(() => {
+      expect(reload).toHaveBeenCalled();
+    });
+    expect(takeDraft("local-report", "L1")).toEqual({
+      title: "Eco addome personale bis",
+      date: "2026-10-05",
+      provider: "Studio Prova",
+    });
   });
 });

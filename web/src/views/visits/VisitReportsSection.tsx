@@ -20,6 +20,7 @@ import {
 import { CappedList } from "../../components/CappedList";
 import { IconAction } from "../../components/IconAction";
 import { formatDate } from "../../lib/format";
+import { savedDrafts } from "../../lib/proxySession";
 import { ReportDetailModal } from "../reports/ReportDetailModal";
 import { UploadReportDialog } from "../reports/UploadReportDialog";
 
@@ -45,7 +46,9 @@ export function VisitReportsSection({ row, onChanged }: Props): JSX.Element {
   const [openReport, setOpenReport] = useState<ReportRefBody | undefined>(
     undefined,
   );
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState(() =>
+    savedDrafts("upload-report").some((saved) => saved.recordId === nre),
+  );
   const [options, setOptions] = useState<readonly ReportOptionBody[]>([]);
   const [optionsVersion, setOptionsVersion] = useState(0);
 

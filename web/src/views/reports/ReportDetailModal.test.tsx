@@ -1,8 +1,10 @@
-import { screen, waitFor } from "@testing-library/react";
+import { MantineProvider } from "@mantine/core";
+import { render as rtlRender, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ReportRefBody, ReportRowBody } from "../../api/client";
+import { holdIfSessionEnded, takeDraft } from "../../lib/proxySession";
 import { render } from "../../test/render";
 import { WithSession } from "../../test/WithSession";
 import { ReportDetailModal } from "./ReportDetailModal";
@@ -268,5 +270,84 @@ describe("ReportDetailModal", () => {
       expect(onChanged).toHaveBeenCalledTimes(1);
     });
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("ReportDetailModal drafts", () => {
+  beforeEach(() => {
+    mocks.post.mockReset();
+    window.sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("opens the edit tab with the saved values", async () => {
+    window.sessionStorage.setItem(
+      "fts-draft:/|local-report|L1",
+      JSON.stringify({
+        hash: "",
+        draft: {
+          title: "Titolo salvato",
+          date: "2026-10-09",
+          provider: "Studio Prova",
+        },
+      }),
+    );
+    mockApi({ row: local });
+
+    renderModal(localRef);
+
+    expect(
+      await screen.findByRole("tab", { name: "Modifica", selected: true }),
+    ).toBeVisible();
+    expect(screen.getByLabelText("Titolo")).toHaveValue("Titolo salvato");
+  });
+
+  it("saves the edits made in a tab that is no longer shown", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 401 }));
+    mockApi({ row: local });
+    rtlRender(
+      <MantineProvider>
+        <WithSession>
+          <ReportDetailModal reportRef={localRef} onClose={vi.fn()} />
+        </WithSession>
+      </MantineProvider>,
+    );
+    await userEvent.click(await screen.findByRole("tab", { name: "Modifica" }));
+    await userEvent.type(screen.getByLabelText("Titolo"), " bis");
+    await userEvent.click(screen.getByRole("tab", { name: /Documenti/ }));
+    vi.stubGlobal("location", { pathname: "/", search: "", hash: "", reload });
+
+    void holdIfSessionEnded();
+
+    await waitFor(() => {
+      expect(reload).toHaveBeenCalled();
+    });
+    expect(takeDraft("local-report", "L1")).toMatchObject({
+      title: "Ecografia addome bis",
+    });
+  });
+});
+
+describe("ReportDetailModal unavailable draft", () => {
+  beforeEach(() => {
+    mocks.post.mockReset();
+    window.sessionStorage.clear();
+  });
+
+  it("discards the draft of a referto that no longer exists", async () => {
+    window.sessionStorage.setItem(
+      "fts-draft:/|local-report|L1",
+      JSON.stringify({ hash: "", draft: { title: "Eco" } }),
+    );
+    mockApi({ row: undefined, rowStatus: 404 });
+
+    renderModal(localRef);
+
+    await screen.findByText("Referto non trovato.");
+    expect(window.sessionStorage).toHaveLength(0);
   });
 });

@@ -808,3 +808,45 @@ describe("VisitsView", () => {
     });
   });
 });
+
+describe("VisitsView after a new login", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    mocks.post.mockReset();
+    mocks.post.mockResolvedValue({
+      data: undefined,
+      response: { status: 500 },
+    });
+  });
+
+  function seed(key: string): void {
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        hash: "",
+        draft: { title: "Eco" },
+      }),
+    );
+  }
+
+  it("reopens the uploaded referto being edited", () => {
+    seed("fts-draft:/|local-report|L1");
+
+    renderView();
+
+    expect(screen.getByText("dettaglio L1")).toBeInTheDocument();
+  });
+
+  it("reopens the visit of the upload dialog", async () => {
+    seed(`fts-draft:/|upload-report|${nre1}`);
+
+    renderView();
+
+    await waitFor(() => {
+      expect(mocks.post).toHaveBeenCalledWith(
+        "/api/visits/row",
+        expect.objectContaining({ body: { nre: nre1 } }),
+      );
+    });
+  });
+});

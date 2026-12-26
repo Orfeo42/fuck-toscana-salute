@@ -30,11 +30,41 @@ import {
 import { CopyButton } from "../components/CopyButton";
 import { IconAction } from "../components/IconAction";
 import { driveFolderId } from "../lib/driveFolder";
+import { registerDraft, takeDraft } from "../lib/proxySession";
 import {
   googleConsoleLinkLabels,
   googleConsoleLinks,
 } from "./googleConsoleLinks";
 import { useGoogle } from "./useGoogle";
+
+interface SettingsDraft {
+  clientId: string;
+  calendarId: string;
+  guests: string[];
+  driveFolder: string;
+  secretTyped: boolean;
+  apiKeyTyped: boolean;
+}
+
+function isSettingsDraft(value: unknown): value is SettingsDraft {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "clientId" in value &&
+    typeof value.clientId === "string" &&
+    "calendarId" in value &&
+    typeof value.calendarId === "string" &&
+    "guests" in value &&
+    Array.isArray(value.guests) &&
+    value.guests.every((guest) => typeof guest === "string") &&
+    "driveFolder" in value &&
+    typeof value.driveFolder === "string" &&
+    "secretTyped" in value &&
+    typeof value.secretTyped === "boolean" &&
+    "apiKeyTyped" in value &&
+    typeof value.apiKeyTyped === "boolean"
+  );
+}
 
 const secretPlaceholder = "Salvato — lascia vuoto per non cambiarlo";
 const saveFailed = "Salvataggio non riuscito";
@@ -77,13 +107,25 @@ function GoogleSettingsForm({ settings, onClose }: FormProps): JSX.Element {
     disconnect,
   } = useGoogle();
   const [tab, setTab] = useState<string | null>("account");
-  const [clientId, setClientId] = useState(settings.clientId);
+  const initialCalendarId =
+    settings.calendarId === "" ? "primary" : settings.calendarId;
+  const [restored] = useState(() => {
+    const draft = takeDraft("google-settings", "");
+    return isSettingsDraft(draft) ? draft : undefined;
+  });
+  const [clientId, setClientId] = useState(
+    restored?.clientId ?? settings.clientId,
+  );
   const [clientSecret, setClientSecret] = useState("");
   const [calendarId, setCalendarId] = useState(
-    settings.calendarId === "" ? "primary" : settings.calendarId,
+    restored?.calendarId ?? initialCalendarId,
   );
-  const [guests, setGuests] = useState<string[]>(settings.guests);
-  const [driveFolder, setDriveFolder] = useState(settings.driveFolderId);
+  const [guests, setGuests] = useState<string[]>(
+    restored?.guests ?? settings.guests,
+  );
+  const [driveFolder, setDriveFolder] = useState(
+    restored?.driveFolder ?? settings.driveFolderId,
+  );
   const [apiKey, setApiKey] = useState(settings.apiKey);
   const [clientIdError, setClientIdError] = useState<string | undefined>(
     undefined,
@@ -91,6 +133,43 @@ function GoogleSettingsForm({ settings, onClose }: FormProps): JSX.Element {
   const [secretError, setSecretError] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [saving, setSaving] = useState(false);
+
+  const secretMissing = restored?.secretTyped === true && clientSecret === "";
+  const apiKeyMissing =
+    restored?.apiKeyTyped === true && apiKey === settings.apiKey;
+  const secretTyped = secretMissing || clientSecret !== "";
+  const apiKeyTyped = apiKeyMissing || apiKey !== settings.apiKey;
+
+  useEffect(
+    () =>
+      registerDraft("google-settings", "", () =>
+        clientId === settings.clientId &&
+        calendarId === initialCalendarId &&
+        JSON.stringify(guests) === JSON.stringify(settings.guests) &&
+        driveFolder === settings.driveFolderId &&
+        !secretTyped &&
+        !apiKeyTyped
+          ? undefined
+          : {
+              clientId,
+              calendarId,
+              guests,
+              driveFolder,
+              secretTyped,
+              apiKeyTyped,
+            },
+      ),
+    [
+      settings,
+      initialCalendarId,
+      clientId,
+      calendarId,
+      guests,
+      driveFolder,
+      secretTyped,
+      apiKeyTyped,
+    ],
+  );
 
   const guestsError = guests.every((guest) => guestPattern.test(guest))
     ? undefined
@@ -186,6 +265,16 @@ function GoogleSettingsForm({ settings, onClose }: FormProps): JSX.Element {
             </Text>
           )}
         </Stack>
+        {secretMissing ? (
+          <Text size="sm" c="orange">
+            Inserisci di nuovo il client secret: non viene salvato.
+          </Text>
+        ) : null}
+        {apiKeyMissing ? (
+          <Text size="sm" c="orange">
+            Inserisci di nuovo la API key: non viene salvata.
+          </Text>
+        ) : null}
         <Tabs value={tab} onChange={setTab}>
           <Tabs.List>
             <Tabs.Tab value="account">Account Google</Tabs.Tab>

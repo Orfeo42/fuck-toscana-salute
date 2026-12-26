@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PdfViewerModal } from "./PdfViewerModal";
 import { render } from "../test/render";
@@ -132,5 +132,29 @@ describe("PdfViewerModal", () => {
       />,
     );
     expect(mocks.loadPdf).not.toHaveBeenCalled();
+  });
+});
+
+describe("PdfViewerModal without a session", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("asks the proxy when the document answers 401", async () => {
+    const probe = vi.fn().mockResolvedValue({ status: 202 });
+    vi.stubGlobal("fetch", probe);
+    mocks.loadPdf.mockReturnValue({
+      promise: Promise.reject(
+        Object.assign(new Error("no session"), { status: 401 }),
+      ),
+      destroy: () => Promise.resolve(),
+    });
+
+    render(
+      <PdfViewerModal url="/x.pdf" title="Ricetta" opened onClose={vi.fn()} />,
+    );
+
+    expect(await screen.findByText("Impossibile aprire il PDF")).toBeVisible();
+    expect(probe).toHaveBeenCalledWith("/oauth2/auth", { cache: "no-store" });
   });
 });

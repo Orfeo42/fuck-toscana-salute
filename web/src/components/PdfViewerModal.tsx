@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 
 import { loadPdf } from "../lib/pdf";
+import { holdIfSessionEnded, unauthorizedStatus } from "../lib/proxySession";
 import type { PdfDocument } from "../lib/pdf";
 
 const FALLBACK_WIDTH = 600;
@@ -104,7 +105,15 @@ function PdfBody({ url }: BodyProps): JSX.Element {
           setDoc(loaded);
         }
       })
-      .catch(() => {
+      .catch(async (error: unknown) => {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "status" in error &&
+          error.status === unauthorizedStatus
+        ) {
+          await holdIfSessionEnded();
+        }
         if (!cancelled) {
           setFailed(true);
         }

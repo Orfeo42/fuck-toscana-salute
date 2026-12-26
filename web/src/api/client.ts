@@ -1,8 +1,17 @@
 import createClient from "openapi-fetch";
 
+import { holdIfSessionEnded, unauthorizedStatus } from "../lib/proxySession";
 import type { components, paths } from "./schema";
 
 export const api = createClient<paths>({ baseUrl: "" });
+
+api.use({
+  async onResponse({ response }) {
+    if (response.status === unauthorizedStatus) {
+      await holdIfSessionEnded();
+    }
+  },
+});
 
 export type SessionBody = components["schemas"]["SessionBody"];
 export type PortalBody = components["schemas"]["PortalBody"];
