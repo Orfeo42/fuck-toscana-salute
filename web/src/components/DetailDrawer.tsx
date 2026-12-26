@@ -17,6 +17,7 @@ interface Props {
   actions?: ReactNode;
   tabs: readonly DetailTab[];
   footer?: ReactNode;
+  initialTab?: string | undefined;
   onClose: () => void;
 }
 
@@ -29,10 +30,16 @@ export function DetailDrawer({
   actions,
   tabs,
   footer,
+  initialTab,
   onClose,
 }: Props): JSX.Element {
   const phone = useMediaQuery("(max-width: 48em)");
-  const [active, setActive] = useState<string | null>(tabs[0]?.value ?? null);
+  const [active, setActive] = useState<string | null>(
+    initialTab ?? tabs[0]?.value ?? null,
+  );
+  const shown = tabs.some((tab) => tab.value === active)
+    ? active
+    : (tabs[0]?.value ?? null);
 
   return (
     <Drawer.Root
@@ -43,7 +50,7 @@ export function DetailDrawer({
     >
       <Drawer.Overlay />
       <Drawer.Content>
-        <Tabs value={active} onChange={setActive}>
+        <Tabs value={shown} onChange={setActive} keepMountedMode="display-none">
           <Drawer.Header
             style={{
               flexDirection: "column",

@@ -37,6 +37,7 @@ func TestHandlerFS(t *testing.T) {
 
 		require.Equal(t, http.StatusOK, rec.Code)
 		assert.Contains(t, rec.Body.String(), "index")
+		assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	})
 
 	t.Run("serves an asset", func(t *testing.T) {
@@ -46,6 +47,7 @@ func TestHandlerFS(t *testing.T) {
 
 		require.Equal(t, http.StatusOK, rec.Code)
 		assert.Equal(t, "console.log(1)", rec.Body.String())
+		assert.Empty(t, rec.Header().Get("Cache-Control"))
 	})
 
 	t.Run("503 when index is missing", func(t *testing.T) {

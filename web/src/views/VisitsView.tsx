@@ -25,6 +25,7 @@ import { tableScrollProps } from "../components/tableScroll";
 import { startRefresh, type StartRefreshScope } from "../data/refresh";
 import { formatDate } from "../lib/format";
 import { clearRequestedVisit, useRequestedVisit } from "../lib/openVisit";
+import { savedDrafts } from "../lib/proxySession";
 import { focusId, useFocusTarget } from "../lib/useFocusTarget";
 import { useSort } from "../lib/useSort";
 import { useViewQuery } from "../lib/useViewQuery";
@@ -93,10 +94,19 @@ export function VisitsView(): JSX.Element {
   const [handledRequest, setHandledRequest] = useState<string | undefined>(
     undefined,
   );
-  const [detailNre, setDetailNre] = useState<string | undefined>(undefined);
+  const [detailNre, setDetailNre] = useState<string | undefined>(
+    () =>
+      savedDrafts("upload-report").find((saved) => saved.recordId !== "")
+        ?.recordId,
+  );
   const [selectedNres, setSelectedNres] = useState<readonly string[]>([]);
   const [openReport, setOpenReport] = useState<ReportRefBody | undefined>(
-    undefined,
+    () => {
+      const abstractId = savedDrafts("local-report")[0]?.recordId;
+      return abstractId === undefined
+        ? undefined
+        : { kind: "local", abstractId, detailId: "", repCode: "" };
+    },
   );
   const sort = useSort<VisitSortKey>("prescribed", "desc", descFirst);
   const requested = useRequestedVisit();

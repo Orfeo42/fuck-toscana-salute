@@ -1,11 +1,12 @@
 import { Divider, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { Check, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { JSX, SubmitEvent as FormSubmitEvent } from "react";
 
 import { api, type ReportRowBody } from "../../api/client";
 import { FacilityInput } from "../../components/FacilityInput";
 import { IconAction } from "../../components/IconAction";
+import { registerDraft, takeDraft } from "../../lib/proxySession";
 
 interface Props {
   row: ReportRowBody;
@@ -17,12 +18,27 @@ const deleteFailed = "Eliminazione non riuscita";
 const titleRequired = "Il titolo è obbligatorio";
 
 export function LocalReportEditor({ row, onChanged }: Props): JSX.Element {
-  const [title, setTitle] = useState(row.customTitle ?? "");
-  const [date, setDate] = useState(row.editDate ?? "");
-  const [provider, setProvider] = useState(row.provider);
+  const recordId = row.ref.abstractId;
+  const savedTitle = row.customTitle ?? "";
+  const savedDate = row.editDate ?? "";
+  const savedProvider = row.provider;
+  const [restored] = useState(() => takeDraft("local-report", recordId));
+  const [title, setTitle] = useState(restored?.title ?? savedTitle);
+  const [date, setDate] = useState(restored?.date ?? savedDate);
+  const [provider, setProvider] = useState(restored?.provider ?? savedProvider);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
+
+  useEffect(
+    () =>
+      registerDraft("local-report", recordId, () =>
+        title === savedTitle && date === savedDate && provider === savedProvider
+          ? undefined
+          : { title, date, provider, driveFile: null },
+      ),
+    [recordId, title, date, provider, savedTitle, savedDate, savedProvider],
+  );
 
   const save = async (): Promise<void> => {
     const trimmedTitle = title.trim();

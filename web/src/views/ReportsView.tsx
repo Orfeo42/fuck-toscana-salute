@@ -18,6 +18,7 @@ import type { JSX, KeyboardEvent } from "react";
 import type { ReportRowBody, ReportsQueryRequest } from "../api/client";
 import { startRefresh } from "../data/refresh";
 import { formatDate } from "../lib/format";
+import { savedDrafts } from "../lib/proxySession";
 import { useSort } from "../lib/useSort";
 import { useViewQuery } from "../lib/useViewQuery";
 import { StatusKeyFilter } from "../components/StatusKeyFilter";
@@ -60,8 +61,20 @@ export function ReportsView(): JSX.Element {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize>(50);
   const [starting, setStarting] = useState(false);
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [opened, setOpened] = useState<ReportRowBody | undefined>(undefined);
+  const [uploadOpen, setUploadOpen] = useState(() =>
+    savedDrafts("upload-report").some((saved) => saved.recordId === ""),
+  );
+  const [opened, setOpened] = useState<
+    Pick<ReportRowBody, "id" | "ref"> | undefined
+  >(() => {
+    const abstractId = savedDrafts("local-report")[0]?.recordId;
+    return abstractId === undefined
+      ? undefined
+      : {
+          id: `local|${abstractId}`,
+          ref: { kind: "local", abstractId, detailId: "", repCode: "" },
+        };
+  });
   const sort = useSort<ReportSort>("date", "desc", descFirst);
 
   const request: ReportsQueryRequest = {

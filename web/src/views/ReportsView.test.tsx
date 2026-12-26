@@ -516,3 +516,51 @@ describe("ReportsView", () => {
     });
   });
 });
+
+describe("ReportsView after a new login", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    mocks.post.mockReset();
+    mockQuery(body());
+  });
+
+  function seed(key: string): void {
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        hash: "#/referti",
+        title: "Eco",
+        date: "",
+        provider: "",
+        driveFile: null,
+      }),
+    );
+  }
+
+  it("reopens the upload dialog", () => {
+    seed("fts-draft:/|upload-report|");
+
+    render(<ReportsView />);
+
+    expect(
+      screen.getByRole("dialog", { name: "Carica referto" }),
+    ).toBeVisible();
+  });
+
+  it("reopens the uploaded referto being edited", async () => {
+    seed("fts-draft:/|local-report|L1");
+
+    render(<ReportsView />);
+
+    await waitFor(() => {
+      expect(mocks.post).toHaveBeenCalledWith(
+        "/api/reports/row",
+        expect.objectContaining({
+          body: {
+            ref: { kind: "local", abstractId: "L1", detailId: "", repCode: "" },
+          },
+        }),
+      );
+    });
+  });
+});

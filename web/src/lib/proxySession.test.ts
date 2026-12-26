@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type * as ProxySession from "./proxySession";
+
+const probe = vi.fn();
+const reload = vi.fn();
+let session: typeof ProxySession;
+
+const draft = {
+  title: "Eco",
+  date: "2026-10-05",
+  provider: "Studio Prova",
+  driveFile: null,
+};
+
+async function isPending(promise: Promise<void>): Promise<boolean> {
+  const marker = Symbol("pending");
+  const first = await Promise.race([
+    promise,
+    new Promise((resolve) => {
+      setTimeout(() => {
+        resolve(marker);
+      }, 20);
+    }),
+  ]);
+  return first === marker;
+}
+
+describe("proxySession", () => {
+  beforeEach(async () => {
+    vi.resetModules();
+    session = await import("./proxySession");
+    window.sessionStorage.clear();
+    probe.mockReset();
+    reload.mockReset();
+    probe.mockResolvedValue({ status: 401 });
+    vi.stubGlobal("fetch", probe);
+    vi.stubGlobal("location", {
+      pathname: "/",
+      search: "",
+      hash: "#/referti",
+      reload,
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("saves the drafts and reloads once for two parallel failures", async () => {
+    session.registerDraft("local-report", "L1", () => draft);
+    session.registerDraft("upload-report", "", () => undefined);
+
+    const first = session.holdIfSessionEnded();
+    const second = session.holdIfSessionEnded();
+
+    expect(await isPending(first)).toBe(true);
+    expect(await isPending(second)).toBe(true);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(probe).toHaveBeenCalledWith("/oauth2/auth", { cache: "no-store" });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(session.savedDrafts("local-report")).toEqual([
+      { recordId: "L1", hash: "#/referti" },
+    ]);
+    expect(session.savedDrafts("upload-report")).toEqual([]);
+    expect(session.takeDraft("local-report", "L1")).toEqual(draft);
+    expect(session.takeDraft("local-report", "L1")).toBeUndefined();
+  });
+
+  it.each([202, 404])("resolves when the probe answers %i", async (status) => {
+    probe.mockResolvedValue({ status });
+    session.registerDraft("local-report", "L1", () => draft);
+
+    await session.holdIfSessionEnded();
+    await session.holdIfSessionEnded();
+
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect(reload).not.toHaveBeenCalled();
+    expect(window.sessionStorage).toHaveLength(0);
+  });
+
+  it("resolves when the probe fails", async () => {
+    probe.mockRejectedValue(new Error("down"));
+
+    await session.holdIfSessionEnded();
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("does not reload again within ten seconds", async () => {
+    window.sessionStorage.setItem("fts-session-reload", String(Date.now()));
+
+    await session.holdIfSessionEnded();
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("reloads again after ten seconds", async () => {
+    window.sessionStorage.setItem(
+      "fts-session-reload",
+      String(Date.now() - 11_000),
+    );
+
+    expect(await isPending(session.holdIfSessionEnded())).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not warn when the drafts were saved", async () => {
+    const add = vi.spyOn(window, "addEventListener");
+    session.registerDraft("local-report", "L1", () => draft);
+
+    await isPending(session.holdIfSessionEnded());
+
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it("reloads and warns when the storage fails", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    const add = vi.spyOn(window, "addEventListener");
+    session.registerDraft("local-report", "L1", () => draft);
+
+    await isPending(session.holdIfSessionEnded());
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledWith("beforeunload", expect.any(Function), {
+      once: true,
+    });
+  });
+
+  it("forgets an unregistered editor", async () => {
+    session.registerDraft("local-report", "L1", () => draft)();
+
+    await isPending(session.holdIfSessionEnded());
+
+    expect(session.savedDrafts("local-report")).toEqual([]);
+  });
+
+  it.each([
+    "not json",
+    "null",
+    '{"title":"x"}',
+    '{"hash":"","title":1,"date":"","provider":"","driveFile":null}',
+    '{"hash":"","title":"","date":"","provider":"","driveFile":{"id":1}}',
+  ])("drops the malformed entry %s", (raw) => {
+    const key = "fts-draft:/|local-report|L1";
+    window.sessionStorage.setItem(key, raw);
+
+    expect(session.takeDraft("local-report", "L1")).toBeUndefined();
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+  });
+
+  it("restores the route once, also with nothing unsaved", async () => {
+    const replaceState = vi
+      .spyOn(window.history, "replaceState")
+      .mockReturnValue(undefined);
+    await isPending(session.holdIfSessionEnded());
+    window.location.hash = "";
+
+    session.restoreRoute();
+    session.restoreRoute();
+
+    expect(replaceState).toHaveBeenCalledExactlyOnceWith(null, "", "#/referti");
+  });
+
+  it("keeps the route of the address", async () => {
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    await isPending(session.holdIfSessionEnded());
+    window.location.hash = "#/farmaci";
+
+    session.restoreRoute();
+
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+});

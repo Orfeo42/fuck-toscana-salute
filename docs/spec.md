@@ -139,6 +139,14 @@ Visite, Referti and Farmaci render from backend-computed view endpoints; the fro
 
 The merge lives in `internal/reports` (composite over the cached FSE client and `internal/localrecords`).
 
+### Proxy session end
+
+The deployed app sits behind oauth2-proxy, which answers an API request without a session with 401. The app's own 401 means "log in to the health portal again", so on any 401 the page first asks `GET /oauth2/auth` (served by the proxy, no cache). Only a 401 from it means the proxy session ended; any other answer, or a failed request, leaves the original 401 to the usual handling. When the session ended the page saves the unsaved edits and reloads once, which leads to the login and back; the failed calls stay pending. The URL hash, which the login drops, is saved and restored, so the user returns to the same view. The page does not reload again within 10 seconds of the previous reload. Everything outside `/assets/` is served with `Cache-Control: no-store`: a stored page would open without asking the proxy, and so without a login.
+
+Only two forms are saved, in `sessionStorage` and only at that moment: the edit form of an uploaded referto and the upload dialog (title, date, provider, chosen Drive file; a local file cannot be saved). The dialog opens again with the values as unsaved edits, and nothing is submitted. If the values cannot be stored, the browser asks before leaving the page.
+
+The check covers the API client and the in-app PDF viewer. It does not cover "Apri in una nuova scheda" (a page navigation, which the proxy redirects to the login) or the remote browser websocket, which reports no status.
+
 ### Local referti, links and status overrides
 
 Uploaded referti are referti like the remote ones: a local referto has `kind: "local"`, its opaque id in `abstractId`, one document at position `1`, and is read through the same endpoints above. Accepted types are PDF, JPEG and PNG, detected from the file bytes, max 20 MB.

@@ -1,6 +1,6 @@
 import { FileInput, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { HardDrive, Upload, X } from "lucide-react";
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { JSX, SubmitEvent as FormSubmitEvent } from "react";
 
 import {
@@ -12,6 +12,7 @@ import { FacilityInput } from "../../components/FacilityInput";
 import { IconAction } from "../../components/IconAction";
 import { GoogleContext } from "../../google/useGoogle";
 import { pickDriveFile } from "../../lib/googlePicker";
+import { registerDraft, takeDraft } from "../../lib/proxySession";
 
 export interface UploadReportDialogProps {
   opened: boolean;
@@ -65,13 +66,17 @@ function FormBody({
 }: UploadReportDialogProps): JSX.Element {
   const google = useContext(GoogleContext);
   const [file, setFile] = useState<File | null>(null);
-  const [driveFile, setDriveFile] = useState<{
-    id: string;
-    name: string;
-  } | null>(null);
-  const [title, setTitle] = useState(defaultTitle ?? "");
-  const [date, setDate] = useState(defaultDate ?? "");
-  const [provider, setProvider] = useState(defaultProvider ?? "");
+  const recordId = nre ?? "";
+  const initialTitle = defaultTitle ?? "";
+  const initialDate = defaultDate ?? "";
+  const initialProvider = defaultProvider ?? "";
+  const [restored] = useState(() => takeDraft("upload-report", recordId));
+  const [driveFile, setDriveFile] = useState(restored?.driveFile ?? null);
+  const [title, setTitle] = useState(restored?.title ?? initialTitle);
+  const [date, setDate] = useState(restored?.date ?? initialDate);
+  const [provider, setProvider] = useState(
+    restored?.provider ?? initialProvider,
+  );
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const shownError = error ?? google?.error;
@@ -82,6 +87,28 @@ function FormBody({
     ...(provider.trim() === "" ? {} : { provider: provider.trim() }),
     ...(nre === undefined ? {} : { nre }),
   };
+
+  useEffect(
+    () =>
+      registerDraft("upload-report", recordId, () =>
+        driveFile === null &&
+        title === initialTitle &&
+        date === initialDate &&
+        provider === initialProvider
+          ? undefined
+          : { title, date, provider, driveFile },
+      ),
+    [
+      recordId,
+      driveFile,
+      title,
+      date,
+      provider,
+      initialTitle,
+      initialDate,
+      initialProvider,
+    ],
+  );
 
   const finish = (report: ReportBody): void => {
     onUploaded(report);

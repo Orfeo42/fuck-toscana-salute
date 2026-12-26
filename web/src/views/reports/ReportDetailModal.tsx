@@ -15,6 +15,7 @@ import { ImageViewerModal } from "../../components/ImageViewerModal";
 import { PdfViewerModal } from "../../components/PdfViewerModal";
 import { blobToDataUrl } from "../../lib/blob";
 import { formatDate, formatDateTime } from "../../lib/format";
+import { savedDrafts } from "../../lib/proxySession";
 import { useRowQuery } from "../../lib/useRowQuery";
 import { LocalReportEditor } from "./LocalReportEditor";
 import { VisitLinks } from "./VisitLinks";
@@ -56,6 +57,12 @@ export function ReportDetailModal({
   const [opening, setOpening] = useState<string | undefined>(undefined);
   const [pdfError, setPdfError] = useState<string | undefined>(undefined);
   const { kind, abstractId, detailId, repCode } = reportRef;
+  const [initialTab] = useState(() =>
+    kind === "local" &&
+    savedDrafts("local-report").some((saved) => saved.recordId === abstractId)
+      ? "modifica"
+      : undefined,
+  );
   const rowQuery = useRowQuery("/api/reports/row", { ref: reportRef });
   const row = rowQuery.data?.row;
 
@@ -222,6 +229,7 @@ export function ReportDetailModal({
   return (
     <>
       <DetailDrawer
+        initialTab={initialTab}
         title={row?.title ?? "Referto"}
         badge={
           local ? (

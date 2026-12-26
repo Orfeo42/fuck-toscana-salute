@@ -1,9 +1,10 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ReportBody } from "../../api/client";
 import { GoogleContext } from "../../google/useGoogle";
+import { holdIfSessionEnded, takeDraft } from "../../lib/proxySession";
 import { render } from "../../test/render";
 import { UploadReportDialog } from "./UploadReportDialog";
 
@@ -473,5 +474,63 @@ describe("UploadReportDialog", () => {
     expect(
       await screen.findByText("Formato non supportato o file non valido"),
     ).toBeVisible();
+  });
+});
+
+describe("UploadReportDialog drafts", () => {
+  const saved = {
+    title: "Eco salvata",
+    date: "2026-10-03",
+    provider: "Clinica Prova",
+    driveFile: { id: "drive1", name: "eco.pdf" },
+  };
+
+  beforeEach(() => {
+    mocks.post.mockReset();
+    window.sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the saved values and Drive file without submitting", () => {
+    window.sessionStorage.setItem(
+      "fts-draft:/|upload-report|0123A",
+      JSON.stringify({ hash: "", ...saved }),
+    );
+
+    renderDialog({ nre: "0123A", defaults: true });
+
+    expect(screen.getByLabelText("Titolo")).toHaveValue("Eco salvata");
+    expect(screen.getByLabelText("Data")).toHaveValue("2026-10-03");
+    expect(screen.getByRole("combobox", { name: "Struttura" })).toHaveValue(
+      "Clinica Prova",
+    );
+    expect(screen.getByText("eco.pdf")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Carica" })).toBeEnabled();
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(window.sessionStorage).toHaveLength(0);
+  });
+
+  it("saves the typed values at session end", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 401 }));
+    vi.stubGlobal("location", { pathname: "/", search: "", hash: "", reload });
+    renderDialog({ defaults: true });
+    await chooseFile(pdf());
+    await userEvent.type(screen.getByLabelText("Titolo"), " bis");
+
+    void holdIfSessionEnded();
+
+    await waitFor(() => {
+      expect(reload).toHaveBeenCalled();
+    });
+    expect(takeDraft("upload-report", "")).toEqual({
+      title: "Eco addome bis",
+      date: "2026-10-01",
+      provider: "Ospedale Esempio",
+      driveFile: null,
+    });
   });
 });
