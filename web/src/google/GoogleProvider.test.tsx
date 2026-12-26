@@ -348,3 +348,35 @@ describe("GoogleProvider", () => {
     ).toBeVisible();
   });
 });
+
+describe("GoogleProvider after a new login", () => {
+  const key = "fts-draft:/|google-settings|";
+
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    mocks.get.mockReset();
+    mocks.get.mockRejectedValue(new Error("network"));
+  });
+
+  it("opens the settings for a saved draft and drops it on close", async () => {
+    window.sessionStorage.setItem(key, JSON.stringify({ hash: "", draft: {} }));
+
+    render(
+      <GoogleProvider>
+        <p>pagina</p>
+      </GoogleProvider>,
+    );
+
+    expect(
+      await screen.findByRole("dialog", { name: "Configura Google" }),
+    ).toBeVisible();
+    expect(window.sessionStorage.getItem(key)).not.toBeNull();
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(window.sessionStorage).toHaveLength(0);
+  });
+});

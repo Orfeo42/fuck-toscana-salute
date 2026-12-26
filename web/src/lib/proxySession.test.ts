@@ -148,11 +148,11 @@ describe("proxySession", () => {
     expect(window.sessionStorage.getItem(key)).toBeNull();
   });
 
-  it("restores the route once, also with nothing unsaved", async () => {
+  it("restores the route once, without a session end", () => {
     const replaceState = vi
       .spyOn(window.history, "replaceState")
       .mockReturnValue(undefined);
-    await isPending(session.holdIfSessionEnded());
+    session.rememberRoute();
     window.location.hash = "";
 
     session.restoreRoute();
@@ -161,9 +161,9 @@ describe("proxySession", () => {
     expect(replaceState).toHaveBeenCalledExactlyOnceWith(null, "", "#/referti");
   });
 
-  it("keeps the route of the address", async () => {
+  it("keeps the route of the address", () => {
     const replaceState = vi.spyOn(window.history, "replaceState");
-    await isPending(session.holdIfSessionEnded());
+    session.rememberRoute();
     window.location.hash = "#/farmaci";
 
     session.restoreRoute();
@@ -231,4 +231,34 @@ describe("proxySession", () => {
       expect(reload).toHaveBeenCalledTimes(reloads);
     },
   );
+
+  it("stores the route at startup and on every change", () => {
+    session.rememberRoute();
+    expect(window.sessionStorage.getItem("fts-session-route")).toBe(
+      "#/referti",
+    );
+
+    window.location.hash = "#/farmaci";
+    window.dispatchEvent(new Event("hashchange"));
+    expect(window.sessionStorage.getItem("fts-session-route")).toBe(
+      "#/farmaci",
+    );
+
+    window.location.hash = "";
+    window.dispatchEvent(new Event("hashchange"));
+    expect(window.sessionStorage.getItem("fts-session-route")).toBeNull();
+  });
+
+  it("does not reload again after the user stayed with unsaved edits", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    session.registerDraft("local-report", "L1", () => draft);
+
+    await session.holdIfSessionEnded();
+    await session.holdIfSessionEnded();
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event("beforeunload"));
+  });
 });

@@ -30,7 +30,7 @@ import {
 import { CopyButton } from "../components/CopyButton";
 import { IconAction } from "../components/IconAction";
 import { driveFolderId } from "../lib/driveFolder";
-import { discardDraft, registerDraft, takeDraft } from "../lib/proxySession";
+import { registerDraft, takeDraft } from "../lib/proxySession";
 import {
   googleConsoleLinkLabels,
   googleConsoleLinks,
@@ -505,14 +505,12 @@ function GoogleSettingsLoader({
           return;
         }
         if (data === undefined) {
-          discardDraft("google-settings", "");
           setLoadError(loadFailed);
           return;
         }
         setSettings(data);
       } catch {
         if (!cancelled) {
-          discardDraft("google-settings", "");
           setLoadError(loadFailed);
         }
       }

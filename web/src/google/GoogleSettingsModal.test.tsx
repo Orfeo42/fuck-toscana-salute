@@ -479,13 +479,13 @@ describe("GoogleSettingsModal drafts", () => {
     });
   });
 
-  it("discards the draft when the settings cannot be read", async () => {
+  it("keeps the draft when the settings cannot be read", async () => {
     window.sessionStorage.setItem(key, JSON.stringify({ hash: "", draft: {} }));
     mocks.get.mockRejectedValue(new Error("network"));
     renderModal();
 
     await screen.findByRole("alert");
 
-    expect(window.sessionStorage).toHaveLength(0);
+    expect(window.sessionStorage).toHaveLength(1);
   });
 });

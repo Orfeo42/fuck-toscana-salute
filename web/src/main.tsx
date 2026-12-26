@@ -8,7 +8,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
-import { restoreRoute } from "./lib/proxySession";
+import { rememberRoute, restoreRoute } from "./lib/proxySession";
 import { theme } from "./theme";
 
 const root = document.getElementById("root");
@@ -17,6 +17,7 @@ if (root === null) {
 }
 
 restoreRoute();
+rememberRoute();
 
 createRoot(root).render(
   <StrictMode>

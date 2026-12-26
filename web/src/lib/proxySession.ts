@@ -24,6 +24,7 @@ const reloadCooldownMs = 10_000;
 
 const sources = new Map<string, DraftSource>();
 let ending: Promise<boolean> | undefined;
+let stayedUnsaved = false;
 
 function editorPrefix(editor: DraftEditor): string {
   const { pathname, search } = window.location;
@@ -127,6 +128,24 @@ export function restoreRoute(): void {
   }
 }
 
+function storeRoute(): void {
+  try {
+    const { hash } = window.location;
+    if (hash === "") {
+      window.sessionStorage.removeItem(routeKey);
+      return;
+    }
+    window.sessionStorage.setItem(routeKey, hash);
+  } catch {
+    return;
+  }
+}
+
+export function rememberRoute(): void {
+  storeRoute();
+  window.addEventListener("hashchange", storeRoute);
+}
+
 function store(key: string, value: string): boolean {
   try {
     window.sessionStorage.setItem(key, value);
@@ -163,7 +182,7 @@ async function endSession(): Promise<boolean> {
   } catch {
     return false;
   }
-  if (reloadedRecently()) {
+  if (stayedUnsaved || reloadedRecently()) {
     return false;
   }
   let saved = true;
@@ -174,11 +193,9 @@ async function endSession(): Promise<boolean> {
       saved = store(key, JSON.stringify(entry)) && saved;
     }
   }
-  if (window.location.hash !== "") {
-    store(routeKey, window.location.hash);
-  }
   store(reloadedAtKey, String(Date.now()));
-  if (!saved) {
+  stayedUnsaved = !saved;
+  if (stayedUnsaved) {
     window.addEventListener("beforeunload", warnBeforeLeaving, { once: true });
   }
   window.location.reload();
